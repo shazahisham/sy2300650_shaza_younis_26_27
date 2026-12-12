@@ -1,0 +1,45 @@
+% =====================================================================
+\chapter{Project Plan (Gantt Chart)}\label{app:gantt}
+\begin{guidance}
+  \item Mandatory evidence of project management. Show work packages, tasks, milestones and dependencies.
+\end{guidance}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/gantt.png}
+\caption{Project Gantt chart, October 2026 -- May 2027, in half-month blocks (consistent with Table~\ref{tab:wp})}
+\label{fig:gantt}
+\end{figure}
+
+% =====================================================================
+\chapter{GitHub Repository and Commit Evidence}\label{app:github}
+\begin{guidance}
+  \item Mandatory. Repository URL and a screenshot or log of commits. Code itself is NOT included in the report.
+\end{guidance}
+Repository: \url{\githuburl}
+
+\IfFileExists{figures/github-commits.png}{%
+\begin{figure}[htbp]\centering
+  \includegraphics[width=\textwidth]{figures/github-commits.png}
+  \caption{GitHub commit history}
+  \label{fig:commits}
+\end{figure}}{%
+\begin{center}\ph{Save the commit-history screenshot as figures/github-commits.png and recompile}\end{center}}
+
+% =====================================================================
+\chapter{Ethics Application Confirmation}\label{app:ethics}
+\noindent\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Ethics application number} & \ethicsnumber\\
+\textbf{Status} & Approved (secondary data only; no participants)\\
+\textbf{Approved by} & Research Ethics / IRB Committee\\
+\textbf{Date of approval} & 15 November 2026\\
+\bottomrule
+\end{tabular}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/ethics-approval.png}
+\caption{Ethics approval email from the Research Ethics / IRB Committee, 15 November 2026}
+\label{fig:ethics}
+\end{figure}

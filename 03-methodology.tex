@@ -1,0 +1,180 @@
+\chapter{Methodology}\label{ch:method}
+\target{Target $\approx$ 1{,}000 words $\cdot$ 30\% of the portfolio mark}
+
+\begin{guidance}[what earns the marks]
+  \item Cover the RANGE of possible methods for the research and make a PRINCIPLED CHOICE based on the literature review.
+  \item Excellent ($>$70): strongly justified and well-articulated methodology, deep understanding of principles and alternatives, aligned with project goals.
+\end{guidance}
+
+% ---------------------------------------------------------------------
+\section{Research Approach}
+\target{$\approx$ 150 words}
+\begin{guidance}
+  \item Primary vs secondary research; qualitative, quantitative or mixed methods.
+  \item Research type, e.g.\ experimental, design science (build and evaluate an artefact), survey, case study.
+  \item Justify why this approach fits your research question(s).
+\end{guidance}
+This project follows design science research~\cite{dsr}: it builds an artefact, a web application, to solve the problem described in Section~\ref{sec:problem}, and then evaluates it. The evaluation is experimental, as different pipeline designs are compared under the same conditions. The research is \textbf{quantitative}, because both research questions ask how fast, how accurate and how often, which are answered with measured values. Only \textbf{secondary data} is used: published literature and public, licensed speech datasets that are played into the system in real time. No participants are involved, in line with the ethics approval. A user study was considered but not chosen, as it would require a new ethics application and would not answer the accuracy and delay questions.
+
+The method for each sub-question follows its type. SQ1 is descriptive and is answered by the literature review. SQ2 is a design question, answered by building the artefact in Agile sprints. SQ3, SQ4 and SQ5 are comparative questions, answered by controlled experiments against baselines on the same test data.
+
+% ---------------------------------------------------------------------
+\section{Candidate Methods}
+\target{$\approx$ 250 words + table}
+\begin{guidance}
+  \item Present the realistic alternatives (methods, algorithms, development methodologies, data-collection techniques).
+  \item Compare them on criteria that matter for YOUR project, citing the literature.
+\end{guidance}
+The main decision for RQ1 is how to produce the live English translation, because this also decides how the transcript is linked to the translation. Three options were compared (Table~\ref{tab:methods}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\hsize=0.942\hsize}X>{\raggedright\arraybackslash\hsize=1.219\hsize}X>{\raggedright\arraybackslash\hsize=0.997\hsize}X>{\raggedright\arraybackslash\hsize=1.067\hsize}X>{\raggedright\arraybackslash\hsize=0.776\hsize}X}
+\toprule
+\textbf{Method / option} & \textbf{Description} & \textbf{Advantages} & \textbf{Disadvantages} & \textbf{Suitability} \\
+\midrule
+\textbf{A. End-to-end Whisper translate} & Whisper-Streaming in “translate” mode, plus a second stream in “transcribe” mode for the source text~\cite{whisper,whispstream} & One model family; no chain of translation errors & Two streams double GPU load; source and English output are not aligned, so dual highlighting is hard & Medium – baseline \\
+\textbf{B. Cascade: Whisper-Streaming + NLLB-200} & Stream the source-language transcript with LocalAgreement and VAD; translate each confirmed segment with NLLB-200~\cite{nllb} & Each English segment is linked to its source segment; NLLB-200 covers 200 languages; only stable text is translated; parts can be replaced & Recognition errors pass into the translation; small extra delay per segment & High – chosen \\
+\textbf{C. Speech LLM with retrieval (RASST-style)} & A large speech language model translates incrementally using glossary hints~\cite{rasst} & Best handling of technical terms & Needs a trained retriever and a large GPU; few languages supported in open set-ups & Low \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of candidate methods}
+\label{tab:methods}
+\end{table}
+
+For search (RQ2), keyword search with BM25~\cite{dpr}, LaBSE~\cite{labse} and mE5~\cite{me5} were considered. BM25 cannot match an English question to another language, and LaBSE is designed to find translations rather than answers, so mE5 was chosen, with BM25 as the baseline. For bullet points (RQ2), three options were considered: choosing the most central sentences from the transcript (extractive), which is faithful but not concise; a large commercial model through an API, which gives strong summaries but sends conversation text to an outside company and costs money; and an open instruction-tuned model run on the project's own GPU. The open model, Qwen2.5-7B-Instruct~\cite{qwen}, was chosen because Nelson et al.~\cite{nelson} showed that a 7-billion-parameter open model can match GPT-4 on this task, and it keeps the data private. The extractive method is kept as the baseline. Agile two-week sprints were chosen over Waterfall because settings such as chunk size and the VAD threshold must be adjusted after each test.
+
+% ---------------------------------------------------------------------
+\section{Chosen Method and Justification}
+\target{$\approx$ 200 words}
+\begin{guidance}
+  \item State your choice clearly and justify it from Table~\ref{tab:methods} and Chapter~\ref{ch:litreview} (cite!).
+  \item Acknowledge its limitations and how you will mitigate them.
+\end{guidance}
+The project will use a \textbf{cascade of Whisper-Streaming with VAD and NLLB-200}. It is the only option that produces an original transcript and an English translation linked sentence by sentence, which the highlighting feature requires~\cite{whispstream}. Translating only confirmed text avoids flickering output, and VAD skips silence, where hallucinations are most common~\cite{careless,atwany}. The main weakness is that recognition errors pass into the translation. This will be reduced by using the largest Whisper model that runs in real time, and measured by also translating the correct reference transcripts and by comparing the cascade with option A.
+
+\textbf{How the pipeline works.} Audio from the browser microphone is sent to the server over WebSockets and passes through five models (Table~\ref{tab:models}). Silero VAD removes silence and noise; Whisper detects the language and writes the original transcript; NLLB-200 translates each confirmed sentence into English; Qwen2.5-7B-Instruct writes bullet points from the confirmed English text, which NLLB-200 then translates back into the original language; and multilingual E5 turns each sentence into a vector so that the user can search with a question in English. Long sessions use buffer trimming at sentence boundaries~\cite{whispstream}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\hsize=0.886\hsize}X>{\raggedright\arraybackslash\hsize=1.197\hsize}X>{\raggedright\arraybackslash\hsize=1.285\hsize}X>{\raggedright\arraybackslash\hsize=0.632\hsize}X}
+\toprule
+\textbf{Model} & \textbf{Role in the app} & \textbf{Why it was chosen} & \textbf{Licence} \\
+\midrule
+\textbf{Silero VAD}~\cite{silero} & Detects whether someone is speaking; silence and noise are not sent on & Very small and fast; removes the silent audio where hallucinations are most frequent~\cite{careless} & MIT \\
+\textbf{Whisper large-v3} (faster-whisper), run with \textbf{Whisper-Streaming}~\cite{whisper,whispstream} & Detects the language and writes the original-language transcript live; LocalAgreement-2 shows words only when they are stable & About 100 languages, robust to accents and noise; about 3.3 s average delay reported on long speech & MIT \\
+\textbf{NLLB-200, distilled 600M}~\cite{nllb} & Translates each confirmed sentence into English & Covers 200 languages; small enough to run in real time & CC BY-NC 4.0 \\
+\textbf{multilingual-e5-base}~\cite{me5} & Turns each sentence into a vector so that an English question can find the answer in any language & Trained for question-to-passage retrieval across languages & MIT \\
+\textbf{Qwen2.5-7B-Instruct} (4-bit)~\cite{qwen} & Writes 3–7 English bullet points from the confirmed English text every two minutes and at the end; each bullet keeps the IDs of its source sentences; NLLB-200 translates the bullets into the original language & Open model that runs on one GPU; a 7B open model matched GPT-4 for cross-lingual speech summaries~\cite{nelson}; text stays private & Apache 2.0 \\
+Baselines & Whisper's built-in translate mode (translation); extractive bullet points (summaries); BM25 keyword search (search) & Simpler options to compare against & MIT; –; – \\
+\bottomrule
+\end{tabularx}
+\caption{Models used in the pipeline}
+\label{tab:models}
+\end{table}
+
+\textbf{Different word orders.} Languages order words differently; for example, German often places the verb at the end of the sentence. This does not affect the transcript, because Whisper writes words in the order they are spoken, but word-by-word translation would produce English in the wrong order. The application therefore translates complete confirmed sentences, and NLLB-200 reorders each sentence into natural English. The cost is extra delay, especially for verb-final languages~\cite{simuleval}, so unconfirmed text is shown in grey, very long sentences are split at clause boundaries, and delay is reported per language.
+
+\textbf{Dialects and unsupported languages.} Whisper's accuracy drops on Arabic dialects it has not seen, and the Arabic test data in FLEURS is standard Arabic read by Egyptian speakers~\cite{talafha}, so it measures accent rather than everyday speech. Slang may also be translated literally. To reduce this, users can select a dialect, which is passed to NLLB-200 where the dialect has its own code (for example Egyptian Arabic)~\cite{nllb}, and the original text always remains visible. Many countries also have minority languages or language varieties that the models do not support, such as Nobiin (Nubian) in Egypt and Sudan~\cite{nobiin}. For such speech, Whisper tends to output text in the closest language it knows. The application therefore shows “language not supported” when its language-detection confidence is low.
+
+\textbf{Bullet points.} Every two minutes, and when the session ends, the confirmed English text is given to Qwen2.5-7B-Instruct with an instruction to write short bullet points using only what was said, and to list the sentence numbers each bullet is based on. NLLB-200 then translates the bullets into the original language, so both columns have their own bullet points. Clicking a bullet highlights its source sentences in both languages. Bullets are made from the English text because the language model is strongest in English and every English sentence is already linked to its original.
+
+% ---------------------------------------------------------------------
+\section{Tools, Data and Development Process}
+\target{$\approx$ 150 words}
+\begin{guidance}
+  \item Languages, frameworks, hardware, datasets (source, size, licence).
+  \item Development process (e.g.\ Agile/Scrum sprints) and version control on GitHub (evidence in Appendix~\ref{app:github}).
+\end{guidance}
+\textbf{Tools:} Python 3.11; faster-whisper and the Whisper-Streaming code~\cite{whispstream}; Silero VAD~\cite{silero}; NLLB-200 through Hugging Face Transformers~\cite{nllb}; sentence-transformers with multilingual-e5-base~\cite{me5}; Qwen2.5-7B-Instruct in 4-bit through Hugging Face Transformers~\cite{qwen}; and FastAPI with WebSockets, with a JavaScript front end. Whisper is released under the MIT licence~\cite{whispergit}. Code is written in Visual Studio Code, and experiments run on Google Colab GPUs (NVIDIA T4); paid Colab compute units will be used for the large-scale tests if the free tier is not enough.
+
+\textbf{Data (Table~\ref{tab:datasets}):} offline transcription and translation are tested on the FLEURS test sets of all languages supported by Whisper, and FLEURS languages that Whisper does not support are used to test the “language not supported” message. For the live tests, clips in the five test languages are joined into two 10-minute streams per language, with added silence and synthetic background noise (white noise, and babble made by overlapping other FLEURS clips) to test hallucination, following the noise-based testing of Atwany et al.~\cite{atwany}. For bullet points, Europarl-ST speeches in Spanish, French and other European languages are used, because they are long, coherent speeches with human English translations~\cite{europarlst}; the live streams in Arabic, Chinese and Swahili are used for the faithfulness check. \textbf{Process:} two-week sprints, each ending with a supervisor review; all code is committed to GitHub (Appendix~\ref{app:github}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\hsize=1.019\hsize}X>{\raggedright\arraybackslash\hsize=1.374\hsize}X>{\raggedright\arraybackslash\hsize=0.842\hsize}X>{\raggedright\arraybackslash\hsize=0.765\hsize}X}
+\toprule
+\textbf{Dataset} & \textbf{Use} & \textbf{Size used} & \textbf{Licence} \\
+\midrule
+FLEURS: all languages supported by Whisper~\cite{fleurs} & Offline transcription (WER/CER) and X→en translation in all supported languages; live test streams in es, fr, ar, zh, sw; unsupported languages for the “not supported” check & Official test splits & CC BY 4.0 \\
+CoVoST 2: es, fr, ar, zh → en~\cite{covost} & Second translation test with varied, crowd-sourced speakers & Official test split & CC0 \\
+Silence and synthetic noise & Silence, white noise and babble (overlapping FLEURS clips) for hallucination tests & Generated & Derived from FLEURS (CC BY 4.0) \\
+Europarl-ST~\cite{europarlst} & Long speeches with human English translations for the bullet-point tests (es, fr and other European languages) & 20 speeches & CC BY-NC 4.0 \\
+Own search test set & 60 English questions (12 per language) with gold answer segments, written by me over the long test streams & 60 questions & Created from the licensed data above \\
+\bottomrule
+\end{tabularx}
+\caption{Datasets}
+\label{tab:datasets}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Evaluation Plan}
+\target{$\approx$ 150 words}
+\begin{guidance}
+  \item How will you measure success? Metrics, baselines, test cases, user testing.
+  \item Map each evaluation activity to an objective (O1--O4) from Section~\ref{sec:objectives}.
+\end{guidance}
+Each objective and its sub-question are linked to a method, data, a metric and a success criterion (Table~\ref{tab:evaluation}). Test streams are played into the system in real time, so the measured delay includes processing time. Delay is the time between a word being spoken and its confirmed text appearing. Transcripts are scored with WER, the share of words that are wrong, missing or added, and with character error rate (CER) for Chinese. Translations are scored with BLEU and chrF, which compare words and characters with a human translation, and with COMET~\cite{comet}, which uses a model trained on human judgements. A large study of these metrics found that COMET agrees with human judgements more often than BLEU~\cite{ship}, and all three agree with human ratings of live translation~\cite{sstmetrics}. Hallucination is measured with HER~\cite{atwany} and by counting words produced during silence. Bullet points are compared with bullet points made by the same model from the human reference translation, using BERTScore~\cite{bertscore}, which measures similarity of meaning, as in Nelson et al.~\cite{nelson}. Faithfulness is checked automatically with SummaC~\cite{summac} and by checking a sample of 100 bullets against the transcript myself. Search is scored with Recall@3, the share of questions whose answer appears in the top three results, and with mean reciprocal rank (MRR). Results are reported per language and per condition~\cite{beyondwer}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\hsize=0.609\hsize}X>{\raggedright\arraybackslash\hsize=1.053\hsize}X>{\raggedright\arraybackslash\hsize=0.942\hsize}X>{\raggedright\arraybackslash\hsize=1.108\hsize}X>{\raggedright\arraybackslash\hsize=1.288\hsize}X}
+\toprule
+\textbf{Objective / SQ} & \textbf{Method} & \textbf{Data} & \textbf{Measure / metric} & \textbf{Success criterion} \\
+\midrule
+O1 / SQ1 & Literature review (secondary) & Published papers & Comparison table (Table~\ref{tab:comparison}); gap in Section~\ref{sec:gap} & Chapter~\ref{ch:litreview} completed and gap identified \\
+O2 / SQ2 & Design science; Agile sprints; real-time streaming test with and without VAD (baseline: offline Whisper) & FLEURS, all Whisper-supported languages (offline); live streams in five languages with added silence and noise; unsupported FLEURS languages (e.g. Wolof, Zulu) & WER/CER per language; average delay; HER; words output in silence; memory use over 30 min & Average delay ≤ 4 s; WER/CER within 3 points of offline Whisper in each language; fewer hallucinated words with VAD; stable 30-min session; “not supported” shown for ≥ 90\% of unsupported clips \\
+O3 / SQ3 & Controlled experiment: cascade (B) vs Whisper translate (A) & FLEURS, all Whisper-supported languages, and CoVoST 2 & BLEU, chrF, COMET per language; delay of English output & Cascade COMET ≥ option A in most languages, including at least 4 of the 5 live-test languages; English delay ≤ 5 s \\
+O4 / SQ4 & Controlled experiment: mE5 vs BM25 & 60 English questions over the long transcripts & Recall@3; MRR; correct highlight in both columns & mE5 Recall@3 ≥ 0.80 and above BM25; correct dual highlight in ≥ 95\% of correct hits \\
+O5 / SQ5 & Controlled experiment: Qwen bullets from the live translation vs bullets from the human translation; extractive baseline & Europarl-ST speeches (es, fr and others); live streams in ar, zh, sw for faithfulness & BERTScore F1; SummaC score; share of supported bullets (manual check of 100); time to update & BERTScore within 10\% of the human-translation bullets and above the baseline; ≥ 90\% of bullets supported; bullets updated within 30 s \\
+\bottomrule
+\end{tabularx}
+\caption{Evaluation plan mapped to objectives and sub-questions}
+\label{tab:evaluation}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Ethical, Legal, Social and Professional Considerations}
+\target{$\approx$ 100 words}
+\begin{guidance}
+  \item Ethics application number and status; participants, informed consent, anonymity.
+  \item Data protection (e.g.\ GDPR / local law), licences, intellectual property.
+  \item Professional codes (e.g.\ BCS Code of Conduct); social impact of the project.
+\end{guidance}
+\textbf{Ethical:} ethics application Ref:76 was approved for secondary data only. No participants are recruited, and live microphone tests use only my own voice. \textbf{Legal:} all datasets are used within their licences; NLLB-200 allows non-commercial use only, so the application is an academic prototype~\cite{nllb}. Audio is processed in memory and never stored, in line with Egypt's Personal Data Protection Law~\cite{law}. \textbf{Social:} errors or invented text could mislead users, so all output is labelled as machine-generated and unconfirmed text is shown in grey. Speakers of minority languages are poorly served by current models, and the application states this openly. \textbf{Professional:} the BCS Code of Conduct~\cite{bcs} is followed, and results will be reported honestly.
+
+% ---------------------------------------------------------------------
+\section{Risks and Mitigation}
+\target{$\approx$ 50 words + table}
+Table~\ref{tab:risks} lists the main risks and how each will be handled.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\hsize=1.152\hsize}X>{\raggedright\arraybackslash\hsize=0.487\hsize}X>{\raggedright\arraybackslash\hsize=0.443\hsize}X>{\raggedright\arraybackslash\hsize=1.917\hsize}X}
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+GPU too slow or free Colab time runs out & M & H & Use a smaller Whisper model with faster-whisper int8; buy paid Colab compute units for the large-scale tests \\
+Hallucinations in silence or noise remain high & M & H & Tune the VAD threshold; drop low-confidence segments; show unconfirmed text in grey \\
+Translation adds too much delay & M & M & Use distilled NLLB-200 600M; batch segments; fall back to option A \\
+Browser audio capture problems (permissions, sample rates) & M & M & Test in sprint 1; keep file-streaming mode as a fallback \\
+Long sentences or verb-final languages increase translation delay & M & M & Cut long sentences at clause boundaries; show unconfirmed text in grey; report delay per language \\
+Slang and strong dialects transcribed or translated wrongly & H & M & Dialect selection with NLLB dialect codes; dialect word prompt for Whisper; original text kept visible; reported as a limitation \\
+Unsupported minority language (e.g. Nubian) or variety produces invented text & M & H & Language-confidence threshold; show “language not supported” \\
+Much lower quality for lower-resource languages (e.g. Swahili) & M & M & Report results per language; warn users in the interface when the detected language has low expected accuracy \\
+Wrong automatic language detection on short or mixed speech & M & M & Let the user choose the language manually; re-detect after more audio arrives \\
+Search test set too small or biased & L & M & Write questions before seeing results; add 20 more if needed \\
+Bullet points include points that were never said & M & H & Instruction to use only the given text; each bullet must list its source sentences; SummaC check; bullets labelled as machine-generated \\
+Language model too slow or too large for the GPU & M & M & 4-bit version; update bullets every two minutes, not after every sentence; fall back to Qwen2.5-3B or the extractive method \\
+Schedule slips & M & M & Two-week sprints; buffer week in April; drop extra features before core ones \\
+\bottomrule
+\end{tabularx}
+\caption{Risk register}
+\label{tab:risks}
+\end{table}
+
